@@ -51,7 +51,7 @@ Lite is the free 60-second scan. The full review — fail-open hunting,
 retry/idempotency analysis, concurrency and audit-trail findings with
 file:line evidence — is available as an agent skill on Agensi:
 
-**Code Review Lite (free) and Code Review Pro:** https://www.agensi.io/r/MASBOY
+**Code Review Lite (free) and Code Review Pro:** https://www.agensi.io/skills/code-review-lite-catch-the-bug-your-pr-missed
 
 Free reviews of public repos are also offered in the AI Lounge builder
 community — bring a repo, get the findings in the open.
