@@ -1,0 +1,96 @@
+name: Code Review Lite — 60-Second Pre-Review Scan
+description: >-
+  Deterministic traffic-light pre-review scan for your repo: secret-pattern
+  hits, empty/swallowing catch blocks, debug leftovers, TODO/FIXME markers,
+  oversized files, long functions, and missing test siblings. Zero
+  dependencies, no API key, no network calls.
+author: Mas Boy
+branding:
+  icon: check-circle
+  color: green
+
+inputs:
+  path:
+    description: Directory or file to scan (space-separated for multiple paths)
+    required: false
+    default: "."
+  fail-on-red:
+    description: >-
+      Fail the step when the verdict is RED (secret-pattern hit or truly
+      empty catch block). Default false = warn-only, so first runs never
+      break your build.
+    required: false
+    default: "false"
+
+outputs:
+  verdict:
+    description: Traffic-light verdict (red, yellow, or green)
+    value: ${{ steps.scan.outputs.verdict }}
+  lite-json:
+    description: Path to the machine-readable lite.json report
+    value: ${{ steps.scan.outputs.lite-json }}
+
+runs:
+  using: composite
+  steps:
+    - name: Set up Node 22
+      uses: actions/setup-node@v4
+      with:
+        node-version: 22
+
+    - name: Run Code Review Lite scan
+      id: scan
+      shell: bash
+      env:
+        INPUT_PATH: ${{ inputs.path }}
+        FAIL_ON_RED: ${{ inputs.fail-on-red }}
+      run: |
+        set -uo pipefail
+        OUT_DIR="review-lite-out"
+        read -ra PATHS <<< "$INPUT_PATH"
+        echo "Scanning: ${PATHS[*]}"
+        node "$GITHUB_ACTION_PATH/lite.mjs" "${PATHS[@]}" --out "$OUT_DIR"
+        LITE_JSON="$OUT_DIR/lite.json"
+        if [ ! -f "$LITE_JSON" ]; then
+          echo "::error::Code Review Lite did not produce $LITE_JSON — check the path input."
+          exit 1
+        fi
+        VERDICT=$(node -e "const r=require('./$LITE_JSON');process.stdout.write(r.trafficLight)")
+        echo "verdict=$VERDICT" >> "$GITHUB_OUTPUT"
+        echo "lite-json=$LITE_JSON" >> "$GITHUB_OUTPUT"
+        node -e "
+          const fs = require('fs');
+          const r = JSON.parse(fs.readFileSync(process.argv[1], 'utf8'));
+          const emoji = { red: '🔴', yellow: '🟡', green: '🟢' }[r.trafficLight];
+          const label = { red: 'RED — fix before merge', yellow: 'YELLOW — worth a look before review', green: 'GREEN — clean by this scan' }[r.trafficLight];
+          const c = r.counts;
+          let md = '## Code Review Lite — 60-Second Pre-Review Scan\n\n';
+          md += emoji + ' **' + label + '**\n\n';
+          md += 'Scanned ' + r.scanned.files + ' files, ' + r.scanned.totalLines + ' lines.\n\n';
+          md += '| Check | Count |\n|---|---|\n';
+          md += '| Secret-pattern hits | ' + c.secrets + ' |\n';
+          md += '| Empty catches (silent swallow) | ' + c.emptyCatches + ' |\n';
+          md += '| Swallowing catches (log/comment only) | ' + c.swallowingCatches + ' |\n';
+          md += '| Debug leftovers | ' + c.debugLeftovers + ' |\n';
+          md += '| TODO/FIXME | ' + c.todos + ' |\n';
+          md += '| Oversized files (>500 lines) | ' + c.oversizedFiles + ' |\n';
+          md += '| Long functions (>60 lines) | ' + c.longFunctions + ' |\n';
+          md += '| Missing test siblings | ' + c.missingTests + ' |\n';
+          md += '| Large files (>1 MB) | ' + c.largeFiles + ' |\n\n';
+          if (r.topFindings.length) {
+            md += '### Top findings\n\n';
+            for (const f of r.topFindings) md += '- ' + (f.severity === 'red' ? '🔴' : '🟡') + ' ' + f.text + '\n';
+            md += '\n';
+          } else {
+            md += 'No findings. (This scan checks patterns, not correctness.)\n\n';
+          }
+          md += '_Pattern scan only — it cannot judge correctness. Deep review: [Code Review Pro on Agensi](https://www.agensi.io/skills/code-review-lite-catch-the-bug-your-pr-missed)._\n';
+          fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, md);
+        " "$LITE_JSON"
+        if [ "$VERDICT" = "red" ] && [ "$FAIL_ON_RED" = "true" ]; then
+          echo "::error::Code Review Lite verdict is RED (fail-on-red is enabled). See the job summary for findings."
+          exit 1
+        fi
+        if [ "$VERDICT" = "red" ]; then
+          echo "::warning::Code Review Lite verdict is RED. Set fail-on-red: true to block merges on RED."
+        fi

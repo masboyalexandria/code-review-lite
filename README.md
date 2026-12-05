@@ -35,6 +35,36 @@ It prints the traffic-light summary and writes `lite.json`
 (machine-readable findings). Typical runtime on a small repo: well under
 a second. See [example-output.md](example-output.md) for a real run.
 
+## Use in GitHub Actions
+
+Add the scan to CI with one step. It writes the traffic-light verdict and
+top findings to the job summary:
+
+```yaml
+name: Code Review Lite
+on: [pull_request]
+
+jobs:
+  review-lite:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: masboyalexandria/code-review-lite@main
+        with:
+          path: .
+          fail-on-red: "false" # set "true" to block merges on RED
+```
+
+Inputs:
+
+| Input | Default | What it does |
+|---|---|---|
+| `path` | `.` | Directory or file to scan (space-separated for multiple paths) |
+| `fail-on-red` | `"false"` | Fail the step on a RED verdict. Default is warn-only, so first runs never break your build |
+
+Outputs: `verdict` (`red`, `yellow`, or `green`) and `lite-json` (path to
+the machine-readable report, ready for `actions/upload-artifact`).
+
 ## What it has caught in the wild
 
 - A silent fail-open: an invalid freshness parameter (`0`/`NaN`/negative)
