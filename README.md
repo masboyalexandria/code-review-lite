@@ -49,7 +49,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: masboyalexandria/code-review-lite@main
+      - uses: masboyalexandria/code-review-lite@master
         with:
           path: .
           fail-on-red: "false" # set "true" to block merges on RED
