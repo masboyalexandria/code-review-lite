@@ -19,6 +19,47 @@ exactly that on a production codebase: YELLOW with 5 pattern findings,
 zero of them on the retry state machine — the dangerous bugs were
 semantic, and they needed a human-grade pass.
 
+## See it work in 60 seconds
+
+```bash
+npx github:masboyalexandria/code-review-lite ./your-repo
+```
+
+Real output from the bundled messy-app fixture (one planted issue of
+each class; the fake token value appears nowhere — only the pattern
+type and location are reported):
+
+```text
+Review Lite — 60-second pre-review scan
+🔴 RED — fix before merge
+Scanned 4 files, 665 lines.
+Counts: secrets 1 · empty catches 0 · swallowing catches 1 · debug leftovers 4 · TODO/FIXME 2 · oversized files 1 · long functions 1 · missing test siblings 4 · large files 0
+
+Top findings:
+  🔴 Possible Stripe live secret key at src/config.js:3 (value redacted — rotate it if real)
+  🟡 catch block with comment only (documented fallback, error still swallowed) at src/app.js:20 — consider a log line so failures leave a trace
+  🟡 Oversized file src/reports.js (543 lines)
+  🟡 Long function handleOrder() at src/handler.js:3 (80 lines)
+  🟡 4 debug leftover(s) in src/app.js (first at line 4)
+  🟡 2 TODO/FIXME marker(s) in src/app.js (first at line 21)
+  🟡 4 source file(s) without a test sibling: src/app.js, src/config.js, src/handler.js, src/reports.js
+
+Not covered by Lite: deep correctness review, injection-path analysis, regression tests → Code Review Pro.
+```
+
+The scanner's own behavior is pinned by a 12-case semantic test suite
+written from the documented traffic-light rules — it caught a real
+bug in this scanner (Python `test_*.py` files misclassified as source
+files; fixed by matching filename patterns against the basename), and
+mutation testing proves the suite detects six planted break classes:
+**12/12 tests pass, 6/6 mutants killed.**
+
+Get the skill (free Lite, deeper Pro) and the test generator that
+proved it:
+
+- **Code Review Lite / Pro on Agensi:** https://www.agensi.io/skills/code-review-lite-catch-the-bug-your-pr-missed
+- **Test Generator Pro on Agensi:** https://www.agensi.io/skills/test-generator-pro-tests-that-catch-bugs-proven
+
 ## Run it in one minute
 
 ```bash
