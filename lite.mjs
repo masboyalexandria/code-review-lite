@@ -82,7 +82,8 @@ const TODO_RE = /\b(TODO|FIXME|XXX|HACK)\b/;
 
 // ---------- helpers ----------
 function isTestFile(name) {
-  return /(^|\.)(test|spec)\.[^.]+$/.test(name) || /(_test|_spec)\.[^.]+$/.test(name) || /^test_/.test(name) || name.includes("__tests__") || name.endsWith(".t.sol");
+  const base = basename(name);
+  return /(^|\.)(test|spec)\.[^.]+$/.test(base) || /(_test|_spec)\.[^.]+$/.test(base) || /^test_/.test(base) || name.includes("__tests__") || base.endsWith(".t.sol");
 }
 function isSourceFile(name) {
   // Foundry deploy scripts (*.s.sol) are entry points, not units needing tests.
