@@ -60,6 +60,8 @@ proved it:
 - **Code Review Lite / Pro on Agensi:** https://www.agensi.io/skills/code-review-lite-catch-the-bug-your-pr-missed
 - **Test Generator Pro on Agensi:** https://www.agensi.io/skills/test-generator-pro-tests-that-catch-bugs-proven
 
+**Proof, not promises:** [My free code scanner caught 6/6 bugs I planted in it — and a real one I didn't](https://masboyalexandria.hashnode.dev/my-free-code-scanner-caught-6-6-bugs-i-planted-in-it-and-a-real-one-i-didn-t) — mutation testing, a real bug found by the scanner's own test suite, and this week's findings in real repos (including a merged fix).
+
 ## Run it in one minute
 
 ```bash
