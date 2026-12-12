@@ -1,5 +1,7 @@
 # Code Review Lite — 60-Second Pre-Review Scan
 
+**Try it free in 60 seconds:** `npx github:masboyalexandria/code-review-lite ./your-repo` · **Get the free skill on Agensi:** [Code Review Lite: Catch the Bug Your PR Missed](https://www.agensi.io/r/MASBOY?to=/skills/code-review-lite-catch-the-bug-your-pr-missed) (affiliate link)
+
 Point it at a directory before you ask a human (or an agent) for a code
 review. It runs a fast, deterministic pattern scan — zero dependencies,
 Node 22+, no API key, no network — and returns a traffic light:
