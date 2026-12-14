@@ -368,6 +368,11 @@ const result = {
   ],
 };
 await mkdir(outDir, { recursive: true });
+// Output name carries the project folder (requested by a real user scanning
+// several repos into one directory); lite.json kept as a stable alias for CI.
+const projectName = basename(resolve(targets[0] || ".")).replace(/[^A-Za-z0-9._-]+/g, "-") || "project";
+const outName = `${projectName}-lite.json`;
+await writeFile(join(outDir, outName), JSON.stringify(result, null, 2) + "\n");
 await writeFile(join(outDir, "lite.json"), JSON.stringify(result, null, 2) + "\n");
 
 console.log(`Review Lite — 60-second pre-review scan`);
@@ -380,5 +385,5 @@ if (topFindings.length) {
 } else {
   console.log(`\nNo findings. (This scan checks patterns, not correctness — see lite.json honestLimits.)`);
 }
-console.log(`\nWrote: ${join(outDir, "lite.json")}`);
+console.log(`\nWrote: ${join(outDir, outName)} (alias: lite.json)`);
 console.log(`Not covered by Lite: deep correctness review, injection-path analysis, regression tests → Code Review Pro.`);

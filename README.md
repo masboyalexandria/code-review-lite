@@ -66,7 +66,14 @@ proved it:
 
 **Proof, not promises:** [My free code scanner caught 6/6 bugs I planted in it — and a real one I didn't](https://masboyalexandria.hashnode.dev/my-free-code-scanner-caught-6-6-bugs-i-planted-in-it-and-a-real-one-i-didn-t) — mutation testing, a real bug found by the scanner's own test suite, and this week's findings in real repos (including a merged fix).
 
-## Run it in one minute
+**Proof it catches real things:** this scan's author is credited as
+Reporter on GitHub Security Advisory
+[GHSA-xjg9-p6cc-v775](https://github.com/sapphire-japan/machine-utility-foundry/security/advisories/GHSA-xjg9-p6cc-v775)
+(machine-utility-foundry; the maintainer shipped the fix in 0.4.6), and
+merged fixes upstream include
+[RagLeap PR #1915](https://github.com/ragleap/ragleap-core/pull/1915) and
+[verilays PR #207](https://github.com/yinoni/verilays/pull/207).
+
 
 ```bash
 npx github:masboyalexandria/code-review-lite ./your-repo
@@ -78,8 +85,8 @@ or clone and run directly:
 node lite.mjs <dir-or-file> [more paths...] [--out <dir>]
 ```
 
-It prints the traffic-light summary and writes `lite.json`
-(machine-readable findings). Typical runtime on a small repo: well under
+It prints the traffic-light summary and writes `<project>-lite.json`
+(machine-readable findings; `lite.json` kept as a stable alias for CI). Typical runtime on a small repo: well under
 a second. See [example-output.md](example-output.md) for a real run.
 
 ## Use in GitHub Actions
