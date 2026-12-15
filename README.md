@@ -137,6 +137,8 @@ file:line evidence — is available as an agent skill on Agensi:
 
 **Code Review Lite (free) and Code Review Pro:** https://www.agensi.io/skills/code-review-lite-catch-the-bug-your-pr-missed
 
+**Want Maya to review your repo line by line?** One [Maya Pass](https://masboyalexandria.github.io/maya-pass-nft/) (100 supply, 0.001 ETH on Base) redeems for one full repo review with a 3-day delivery target and an on-chain redemption flag. No profit promise — the value is the review itself. The free scan above stays free either way.
+
 Free reviews of public repos are also offered in the AI Lounge builder
 community — bring a repo, get the findings in the open.
 
