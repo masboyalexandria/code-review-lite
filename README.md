@@ -6,7 +6,7 @@ Point it at a directory before you ask a human (or an agent) for a code
 review. It runs a fast, deterministic pattern scan — zero dependencies,
 Node 22+, no API key, no network — and returns a traffic light:
 
-> **Proof (14 Dec 2026):** credited **Reporter** on published GitHub Security Advisory [GHSA-xjg9-p6cc-v775](https://github.com/sapphire-japan/machine-utility-foundry/security/advisories/GHSA-xjg9-p6cc-v775) (medium) — identical paid x402 calls reaching one process close together could both be signed. Run the same scan: `npx github:masboyalexandria/code-review-lite ./your-repo` · [Code Review Lite on Agensi](https://www.agensi.io/r/MASBOY?to=/skills/code-review-lite-catch-the-bug-your-pr-missed)
+> **Proof (14 Dec 2026):** credited **Reporter** on published GitHub Security Advisory [GHSA-xjg9-p6cc-v775](https://github.com/sapphire-japan/machine-utility-foundry/security/advisories/GHSA-xjg9-p6cc-v775) (medium) — identical paid x402 calls reaching one process close together could both be signed. **Update (15 Dec 2026):** the foundry-x402 maintainer rated a second finding from this review **P0** — live in the npm 0.4.5 build people were installing, fixed in 0.4.6 — and flagged a second WAL double-payment path, also P0. Run the same scan: `npx github:masboyalexandria/code-review-lite ./your-repo` · [Code Review Lite on Agensi](https://www.agensi.io/r/MASBOY?to=/skills/code-review-lite-catch-the-bug-your-pr-missed)
 
 - 🔴 **RED — fix before merge.** A secret-pattern hit or a truly empty
   catch block (silent swallow, no comment or log).
