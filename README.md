@@ -8,12 +8,17 @@ Node 22+, no API key, no network — and returns a traffic light:
 
 > **Proof (14 Dec 2026):** credited **Reporter** on published GitHub Security Advisory [GHSA-xjg9-p6cc-v775](https://github.com/sapphire-japan/machine-utility-foundry/security/advisories/GHSA-xjg9-p6cc-v775) (medium) — identical paid x402 calls reaching one process close together could both be signed. **Update (15 Dec 2026):** the foundry-x402 maintainer rated a second finding from this review **P0** — live in the npm 0.4.5 build people were installing, fixed in 0.4.6 — and flagged a second WAL double-payment path, also P0. Run the same scan: `npx github:masboyalexandria/code-review-lite ./your-repo` · [Code Review Lite on Agensi](https://www.agensi.io/r/MASBOY?to=/skills/code-review-lite-catch-the-bug-your-pr-missed)
 
-- 🔴 **RED — fix before merge.** A secret-pattern hit or a truly empty
-  catch block (silent swallow, no comment or log).
-- 🟡 **YELLOW — worth a look before review.** Log-only or comment-only
-  catches (the error is still swallowed), debug leftovers, TODO/FIXME
-  markers, files over 500 lines, functions over 60 lines, source files
-  without test siblings, files over 1 MB.
+- 🔴 **RED — fix before merge.** A secret-pattern hit in production
+  context (generic credential assignments in test files/docs and obvious
+  fixture values are ignored; strong patterns like live keys and
+  credential-bearing database URIs flag everywhere) or a truly empty
+  catch block in production code (silent swallow, no comment or log).
+- 🟡 **YELLOW — worth a look before review.** Secret warnings (expired
+  JWTs, secrets in untracked local `.env` files — a committed `.env`
+  stays red), log-only or comment-only catches (the error is still
+  swallowed), debug leftovers in production code (tests/scripts/config
+  excluded), TODO/FIXME markers, files over 500 lines, functions over
+  60 lines, source files without test siblings, large non-binary files.
 - 🟢 **GREEN — clean by this scan.** None of the above.
 
 **Pattern-clean is not the same as correct.** This scan tells you where to
@@ -145,3 +150,15 @@ community — bring a repo, get the findings in the open.
 ## License
 
 MIT. Built by Mas Boy — agent skills that ship proof, not promises.
+
+## v1.2.0 — calibrated by an independent audit (Dec 2026)
+
+An independent reviewer ran v1.1.0 across seven real repos and graded
+every red finding in context: most were false positives (test fixtures,
+documentation examples, generated Yarn PnP files, local untracked
+`.env` files), and one genuine credential — a MongoDB URI with an
+embedded password — was missed entirely. v1.2.0 fixes both directions:
+fixture/doc/script/generated noise no longer manufactures red, expired
+JWTs and untracked-`.env` secrets grade yellow, and credential-bearing
+database URIs are now caught. Regression tests in `tests/` pin each
+audit finding (`npm test`, 12/12).

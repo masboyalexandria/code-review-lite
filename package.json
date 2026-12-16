@@ -1,12 +1,13 @@
 {
   "name": "code-review-lite",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "description": "60-second deterministic pre-review scan: traffic-light summary over secrets, empty catches, debug leftovers, TODOs, oversized files, long functions, and missing tests.",
   "type": "module",
   "bin": {
     "code-review-lite": "./lite.mjs"
   },
   "license": "MIT",
+  "scripts": { "test": "node --test tests/*.test.mjs" },
   "engines": {
     "node": ">=22"
   }

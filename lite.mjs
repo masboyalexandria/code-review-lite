@@ -28,6 +28,7 @@
 
 import { readdir, readFile, writeFile, mkdir, stat } from "node:fs/promises";
 import { existsSync, readdirSync } from "node:fs";
+import { execFileSync } from "node:child_process";
 import { basename, dirname, extname, join, relative, resolve } from "node:path";
 
 // ---------- args ----------
@@ -48,7 +49,12 @@ if (!targets.length) {
 }
 
 // ---------- config ----------
-const SKIP_DIRS = new Set(["node_modules", ".git", "dist", "build", "out", "target", ".next", "coverage", "vendor", "__pycache__", ".venv", "forge-std", "openzeppelin-contracts", "third_party"]);
+const SKIP_DIRS = new Set(["node_modules", ".git", "dist", "build", "out", "target", ".next", "coverage", "vendor", "__pycache__", ".venv", "forge-std", "openzeppelin-contracts", "third_party", "test-results", "playwright-report"]);
+// Generated dependency bootstrap files (Yarn PnP) are infrastructure, not
+// project code — scanning them manufactures red findings (Chris Pravetz
+// audit, Dec 2026: all 25 empty catches in kodi_native were .pnp files).
+const GENERATED_FILES = new Set([".pnp.cjs", ".pnp.loader.mjs", "next-env.d.ts"]);
+const BINARY_EXTS = new Set([".png", ".jpg", ".jpeg", ".gif", ".webp", ".svg", ".ico", ".pdf", ".mp4", ".mov", ".zip", ".gz", ".woff", ".woff2", ".ttf", ".eot"]);
 const CODE_EXTS = new Set([".js", ".mjs", ".cjs", ".jsx", ".ts", ".tsx", ".py", ".rb", ".go", ".rs", ".java", ".php", ".cs", ".swift", ".kt", ".sh", ".bash", ".sol"]);
 const TEXT_EXTS = new Set([...CODE_EXTS, ".json", ".yml", ".yaml", ".toml", ".env", ".ini", ".cfg", ".md", ".txt", ".html", ".css"]);
 const OVERSIZED_LINES = 500;
@@ -69,9 +75,18 @@ const SECRET_PATTERNS = [
   { type: "Google API key", re: /\bAIza[0-9A-Za-z_-]{35}\b/ },
   { type: "JWT", re: /\beyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\b/ },
   { type: "private key block", re: /-----BEGIN (?:RSA |EC |OPENSSH |PGP )?PRIVATE KEY-----/ },
-  { type: "generic credential assignment", re: /\b(?:api[_-]?key|secret|password|passwd|auth[_-]?token|access[_-]?token)\b\s*[:=]\s*["'`]([^"'`\s]{8,})["'`]/i, valueGroup: 1 },
+  // Connection strings carrying a password in userinfo — the one genuine
+  // credential in Chris's `town` audit was a mongodb+srv:// URI this scan
+  // missed entirely while flagging mock tokens.
+  { type: "MongoDB URI with embedded password", re: /\bmongodb(?:\+srv)?:\/\/[^\s/:@'"]+:[^\s/@'"]+@/ },
+  { type: "database URI with embedded password", re: /\b(?:postgres(?:ql)?|mysql|redis|amqp):\/\/[^\s/:@'"]+:[^\s/@'"]+@/ },
+  { type: "generic credential assignment", re: /\b(?:api[_-]?key|secret|password|passwd|auth[_-]?token|access[_-]?token|new[_-]?password)\b\s*[:=]\s*["'`]([^"'`\s]{8,})["'`]/i, valueGroup: 1 },
 ];
 const PLACEHOLDER_RE = /^(x+|\*+|your[-_ ]?|example|placeholder|changeme|todo|test|dummy|fake|sample|redacted|<.*>|\$\{|process\.env|os\.environ|env\()/i;
+// Obvious fixture values seen in real audits (test dummies, doc examples).
+// Deliberately NOT suppressing things like "password1234", which one audit
+// found used operationally — weak-but-real stays flagged.
+const DUMMY_VALUE_RE = /^(mock[-_].*|password|password123|admin123|secret[-_]?123|token[-_]?\d+|new[-_]token|access[-_]token|refresh[-_]token|access[-_]new|refresh[-_]new|global[-_]key|1234567890|sk[-_]test[-_].*)$/i;
 
 const DEBUG_PATTERNS = [
   { type: "console.log", re: /\bconsole\.(log|debug|trace)\s*\(/ },
@@ -83,11 +98,52 @@ const TODO_RE = /\b(TODO|FIXME|XXX|HACK)\b/;
 // ---------- helpers ----------
 function isTestFile(name) {
   const base = basename(name);
-  return /(^|\.)(test|spec)\.[^.]+$/.test(base) || /(_test|_spec)\.[^.]+$/.test(base) || /^test_/.test(base) || name.includes("__tests__") || base.endsWith(".t.sol");
+  const segs = name.split(/[\\/]/);
+  return /(^|\.)(test|spec|e2e-spec)\.[^.]+$/.test(base) || /(_test|_spec|-test|-tests)\.[^.]+$/.test(base) || /^test[-_]/.test(base) || segs.some((s) => ["__tests__", "tests", "e2e-tests", "test-results"].includes(s)) || base.endsWith(".t.sol");
+}
+// CLI/build/test scripts: console output is their user interface and
+// swallowing "file does not exist" is idiomatic there, not a leftover.
+function isScriptOrConfig(name) {
+  const base = basename(name);
+  const segs = name.split(/[\\/]/);
+  return segs.includes("scripts") || /\.config\.[^.]+$/.test(base) || /(^|\.)setup\.[^.]+$/.test(base) || /^(vitest|webpack|jest|playwright|cypress)\./.test(base);
+}
+function isDocFile(name) {
+  return [".md", ".txt", ".rst"].includes(extname(name)) || name.split(/[\\/]/).some((s) => s === "docs" || s === "documentation");
+}
+// A secret in a local, untracked .env is correct configuration, not a
+// leak; the same file committed to git is a genuine red. Ask git when a
+// repo is present; unknown (no repo) stays red.
+const gitTrackedCache = new Map();
+function isGitTracked(file) {
+  const dir = dirname(file);
+  if (!gitTrackedCache.has(file)) {
+    let tracked = null;
+    try {
+      execFileSync("git", ["-C", dir, "ls-files", "--error-unmatch", "--", file], { stdio: "ignore" });
+      tracked = true;
+    } catch (e) {
+      // exit 1 inside a repo = untracked; other failures = unknown
+      try {
+        execFileSync("git", ["-C", dir, "rev-parse", "--is-inside-work-tree"], { stdio: "ignore" });
+        tracked = false;
+      } catch { tracked = null; }
+    }
+    gitTrackedCache.set(file, tracked);
+  }
+  return gitTrackedCache.get(file);
+}
+function jwtExpired(token) {
+  try {
+    const payload = JSON.parse(Buffer.from(token.split(".")[1], "base64url").toString("utf8"));
+    return typeof payload.exp === "number" && payload.exp * 1000 < Date.now();
+  } catch { return false; }
 }
 function isSourceFile(name) {
   // Foundry deploy scripts (*.s.sol) are entry points, not units needing tests.
-  return CODE_EXTS.has(extname(name)) && !isTestFile(name) && !name.endsWith(".s.sol");
+  // Config/setup/declaration files and CLI scripts likewise never have
+  // sibling unit tests; counting them inflates missingTests into noise.
+  return CODE_EXTS.has(extname(name)) && !isTestFile(name) && !name.endsWith(".s.sol") && !name.endsWith(".d.ts") && !isScriptOrConfig(name);
 }
 function testSiblingCandidates(file) {
   const dir = dirname(file);
@@ -149,8 +205,10 @@ function longFunctions(lines, file) {
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i];
     if (!fnRe.test(line) || !line.includes("{")) continue;
-    // skip control-flow lines that merely look function-ish
+    // skip control-flow lines that merely look function-ish, and class /
+    // interface bodies (a 130-line class is not a 130-line function)
     if (/^\s*(if|for|while|switch|catch|else)\b/.test(line)) continue;
+    if (/^\s*(export\s+)?(default\s+)?(abstract\s+)?(class|interface|enum|struct|trait|impl)\b/.test(line)) continue;
     let depth = 0, started = false, j = i;
     for (; j < lines.length; j++) {
       for (const ch of lines[j]) {
@@ -257,9 +315,12 @@ let totalLines = 0;
 for (const file of files) {
   let st;
   try { st = await stat(file); } catch (e) { findings.readErrors.push({ file: rel(file), error: e.message }); continue; }
-  if (st.size > LARGE_FILE_BYTES) findings.largeFiles.push({ file: rel(file), bytes: st.size });
-
   const ext = extname(file);
+  // Legitimate image/binary assets are expected to exceed 1 MB; the
+  // large-file check targets code/repo bloat, not logos.
+  if (st.size > LARGE_FILE_BYTES && !BINARY_EXTS.has(ext)) findings.largeFiles.push({ file: rel(file), bytes: st.size });
+  if (GENERATED_FILES.has(basename(file))) continue;
+
   const isText = TEXT_EXTS.has(ext) || basename(file).startsWith(".env");
   if (!isText) continue;
   if (st.size > MAX_READ_BYTES) { findings.readErrors.push({ file: rel(file), error: `skipped: ${st.size} bytes exceeds read cap` }); continue; }
@@ -269,8 +330,14 @@ for (const file of files) {
   catch (e) { findings.readErrors.push({ file: rel(file), error: e.message }); continue; }
   filesScanned++;
   const lines = content.split("\n");
-  totalLines += lines.length;
+  // A trailing newline does not add a line (audits found counts +1).
+  const lineCount = content.endsWith("\n") ? lines.length - 1 : lines.length;
+  totalLines += lineCount;
   const rf = rel(file);
+  const testFile = isTestFile(file);
+  const scriptOrConfig = isScriptOrConfig(file);
+  const docFile = isDocFile(file);
+  const envFile = basename(file).startsWith(".env");
 
   lines.forEach((line, idx) => {
     const ln = idx + 1;
@@ -279,15 +346,29 @@ for (const file of files) {
       if (!m) continue;
       if (pat.valueGroup) {
         const v = m[pat.valueGroup] || "";
-        if (PLACEHOLDER_RE.test(v) || /^\$\{/.test(v)) continue;
+        if (PLACEHOLDER_RE.test(v) || DUMMY_VALUE_RE.test(v) || /^\$\{/.test(v)) continue;
         if (/^(.)\1+$/.test(v)) continue; // "aaaaaaaa" style filler
+        // Generic assignments in tests/docs are overwhelmingly fixtures
+        // and examples (54 of 57 hits in one audit). Strong patterns
+        // (live keys, tokens, URIs) still flag everywhere.
+        if (testFile || docFile) continue;
       }
-      findings.secrets.push({ file: rf, line: ln, type: pat.type });
+      let severity = "red";
+      let note = "";
+      if (pat.type === "JWT" && jwtExpired(m[0])) {
+        severity = "yellow";
+        note = "expired JWT (cannot be replayed; remove from history for hygiene)";
+      } else if (envFile && isGitTracked(file) === false) {
+        severity = "yellow";
+        note = "in untracked local .env (expected configuration; verify it was never shared or committed)";
+      }
+      findings.secrets.push({ file: rf, line: ln, type: pat.type, severity, ...(note ? { note } : {}) });
     }
     for (const pat of DEBUG_PATTERNS) {
       if (!CODE_EXTS.has(ext)) continue; // docs mentioning console.log are not leftovers
       if (pat.type === "print debugging" && ext !== ".py") continue;
       if (isTestFile(file)) continue; // logging in tests is normal, not a leftover
+      if (scriptOrConfig) continue; // CLI/build scripts print by design
       if (file.endsWith(".s.sol")) continue; // Foundry deploy scripts print via console by design
       if (pat.re.test(line)) findings.debugLeftovers.push({ file: rf, line: ln, type: pat.type });
     }
@@ -295,9 +376,18 @@ for (const file of files) {
     if (tm) findings.todos.push({ file: rf, line: ln, kind: tm[1] });
   });
 
-  if (CODE_EXTS.has(ext) && lines.length > OVERSIZED_LINES) findings.oversizedFiles.push({ file: rf, lines: lines.length });
-  for (const lf of longFunctions(lines, file)) findings.longFunctions.push({ file: rf, ...lf });
-  for (const ec of emptyCatches(lines)) findings.emptyCatches.push({ file: rf, ...ec });
+  // Test files and CLI harnesses legitimately accumulate sequential
+  // cases; size/function-length smells are judged on production source.
+  if (CODE_EXTS.has(ext) && !testFile && !scriptOrConfig) {
+    if (lineCount > OVERSIZED_LINES) findings.oversizedFiles.push({ file: rf, lines: lineCount });
+    for (const lf of longFunctions(lines, file)) findings.longFunctions.push({ file: rf, ...lf });
+  }
+  for (const ec of emptyCatches(lines)) {
+    // Empty catches in test scaffolding / CLI scripts are idiomatic
+    // (teardown, cleanup, "ignore if missing") — yellow, not red.
+    const severity = ec.severity === "red" && (testFile || scriptOrConfig) ? "yellow" : ec.severity;
+    findings.emptyCatches.push({ file: rf, ...ec, severity });
+  }
   if (isSourceFile(file) && !underTestDir(file)) {
     if (!hasTestSibling(file)) findings.missingTests.push({ file: rf });
   }
@@ -305,9 +395,14 @@ for (const file of files) {
 
 // ---------- traffic light ----------
 const counts = {
-  secrets: findings.secrets.length,
+  secrets: findings.secrets.filter((s) => s.severity !== "yellow").length,
+  secretWarnings: findings.secrets.filter((s) => s.severity === "yellow").length,
   emptyCatches: findings.emptyCatches.filter((c) => c.severity === "red").length,
   swallowingCatches: findings.emptyCatches.filter((c) => c.severity === "yellow").length,
+  // findings.emptyCatches holds red + yellow together; this total keeps
+  // the summary reconcilable with the findings array (audit confusion:
+  // counts.emptyCatches 1516 vs findings length 1652).
+  catchesTotal: findings.emptyCatches.length,
   debugLeftovers: findings.debugLeftovers.length,
   todos: findings.todos.length,
   oversizedFiles: findings.oversizedFiles.length,
@@ -317,7 +412,7 @@ const counts = {
 };
 const red = counts.secrets > 0 || counts.emptyCatches > 0;
 const nothingScanned = filesScanned === 0;
-const yellow = !red && (nothingScanned || counts.swallowingCatches > 0 || counts.debugLeftovers > 0 || counts.todos > 0 || counts.oversizedFiles > 0 ||
+const yellow = !red && (nothingScanned || counts.secretWarnings > 0 || counts.swallowingCatches > 0 || counts.debugLeftovers > 0 || counts.todos > 0 || counts.oversizedFiles > 0 ||
   counts.longFunctions > 0 || counts.missingTests > 0 || counts.largeFiles > 0);
 const light = red ? "red" : yellow ? "yellow" : "green";
 const lightEmoji = { red: "🔴", yellow: "🟡", green: "🟢" }[light];
@@ -326,9 +421,10 @@ const lightLabel = { red: "RED — fix before merge", yellow: "YELLOW — worth 
 // Top findings: red triggers first, then the rest, capped for readability.
 const topFindings = [];
 if (nothingScanned) topFindings.push({ severity: "yellow", text: "No files were scanned — check the path (unscanned code is not clean code)" });
-for (const s of findings.secrets) topFindings.push({ severity: "red", text: `Possible ${s.type} at ${s.file}:${s.line} (value redacted — rotate it if real)` });
+for (const s of findings.secrets.filter((s) => s.severity !== "yellow")) topFindings.push({ severity: "red", text: `Possible ${s.type} at ${s.file}:${s.line} (value redacted — rotate it if real)` });
+for (const s of findings.secrets.filter((s) => s.severity === "yellow")) topFindings.push({ severity: "yellow", text: `Possible ${s.type} at ${s.file}:${s.line} — ${s.note || "verify context"} (value redacted)` });
 for (const c of findings.emptyCatches.filter((c) => c.severity === "red")) topFindings.push({ severity: "red", text: `${c.kind} at ${c.file}:${c.line} — errors disappear silently` });
-for (const c of findings.emptyCatches.filter((c) => c.severity === "yellow")) topFindings.push({ severity: "yellow", text: `${c.kind} at ${c.file}:${c.line} — consider a log line so failures leave a trace` });
+for (const c of findings.emptyCatches.filter((c) => c.severity === "yellow")) topFindings.push({ severity: "yellow", text: `${c.kind} at ${c.file}:${c.line} — error still swallowed; surface or rethrow where recovery matters` });
 for (const f of findings.oversizedFiles) topFindings.push({ severity: "yellow", text: `Oversized file ${f.file} (${f.lines} lines)` });
 for (const f of findings.longFunctions) topFindings.push({ severity: "yellow", text: `Long function ${f.name}() at ${f.file}:${f.line} (${f.lines} lines)` });
 for (const f of findings.largeFiles) topFindings.push({ severity: "yellow", text: `Large file ${f.file} (${(f.bytes / 1024 / 1024).toFixed(1)} MB) — check it belongs in the repo` });
@@ -349,10 +445,10 @@ if (counts.missingTests) topFindings.push({ severity: "yellow", text: `${counts.
 // ---------- output ----------
 const result = {
   tool: "Review Lite",
-  version: "1.1.0",
+  version: "1.2.0",
   targets: targets.map((t) => resolve(t)),
   trafficLight: light,
-  rule: "red = any secret-pattern hit or truly empty catch (silent swallow, no comment/log); yellow = catch that only logs or carries only a comment, debug leftovers in code files (test files excluded), TODO/FIXME, oversized file (>500 lines), long function (>60 lines), missing test sibling, large file (>1MB), or zero files scanned; green = none of these. Vendored submodules (dirs with their own .git) and dependency dirs are skipped and recorded.",
+  rule: "red = secret-pattern hit in production context (generic credential assignments in test files/docs and obvious fixture values are ignored; expired JWTs and secrets in untracked local .env files are yellow warnings, committed .env stays red) or truly empty catch in production code; yellow = secret warning, catch that only logs or carries only a comment (empty catches in tests/scripts grade yellow), debug leftovers in production code (tests/scripts/config excluded), TODO/FIXME, oversized file (>500 lines), long function (>60 lines), missing test sibling, large non-binary file (>1MB), or zero files scanned; green = none of these. Vendored submodules, dependency dirs, generated Yarn PnP files and test-result artifacts are skipped.",
   scanned: { files: filesScanned, totalLines },
   counts,
   topFindings: topFindings.slice(0, 15),
@@ -378,7 +474,7 @@ await writeFile(join(outDir, "lite.json"), JSON.stringify(result, null, 2) + "\n
 console.log(`Review Lite — 60-second pre-review scan`);
 console.log(`${lightEmoji} ${lightLabel}`);
 console.log(`Scanned ${filesScanned} files, ${totalLines} lines.`);
-console.log(`Counts: secrets ${counts.secrets} · empty catches ${counts.emptyCatches} · swallowing catches ${counts.swallowingCatches} · debug leftovers ${counts.debugLeftovers} · TODO/FIXME ${counts.todos} · oversized files ${counts.oversizedFiles} · long functions ${counts.longFunctions} · missing test siblings ${counts.missingTests} · large files ${counts.largeFiles}`);
+console.log(`Counts: secrets ${counts.secrets} · secret warnings ${counts.secretWarnings} · empty catches ${counts.emptyCatches} · swallowing catches ${counts.swallowingCatches} · debug leftovers ${counts.debugLeftovers} · TODO/FIXME ${counts.todos} · oversized files ${counts.oversizedFiles} · long functions ${counts.longFunctions} · missing test siblings ${counts.missingTests} · large files ${counts.largeFiles}`);
 if (topFindings.length) {
   console.log(`\nTop findings:`);
   for (const f of topFindings.slice(0, 15)) console.log(`  ${f.severity === "red" ? "🔴" : "🟡"} ${f.text}`);
