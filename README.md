@@ -76,8 +76,15 @@ Reporter on GitHub Security Advisory
 [GHSA-xjg9-p6cc-v775](https://github.com/sapphire-japan/machine-utility-foundry/security/advisories/GHSA-xjg9-p6cc-v775)
 (machine-utility-foundry; the maintainer shipped the fix in 0.4.6), and
 merged fixes upstream include
-[RagLeap PR #1915](https://github.com/ragleap/ragleap-core/pull/1915) and
-[verilays PR #207](https://github.com/yinoni/verilays/pull/207).
+[RagLeap PR #1915](https://github.com/ragleap/ragleap-core/pull/1915),
+[verilays PR #291](https://github.com/yinoni/verilays/pull/291) (merged
+20 Dec 2026 after the maintainer's O(1)-registry rework), and
+[verilays PR #207](https://github.com/yinoni/verilays/pull/207). Latest
+free review (21 Dec 2026): [SigNoz/signoz-mcp-server #533](https://github.com/SigNoz/signoz-mcp-server/issues/533)
+— dashboard template fetch with no body-size cap and default redirect
+following, next to an API client that already refuses redirects to protect
+its key. Run the same scan on your repo:
+`npx github:masboyalexandria/code-review-lite ./your-repo`
 
 
 ```bash
