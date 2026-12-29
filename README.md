@@ -79,11 +79,15 @@ merged fixes upstream include
 [RagLeap PR #1915](https://github.com/ragleap/ragleap-core/pull/1915),
 [verilays PR #291](https://github.com/yinoni/verilays/pull/291) (merged
 20 Dec 2026 after the maintainer's O(1)-registry rework), and
-[verilays PR #207](https://github.com/yinoni/verilays/pull/207). Latest
-free review (21 Dec 2026): [SigNoz/signoz-mcp-server #533](https://github.com/SigNoz/signoz-mcp-server/issues/533)
-— dashboard template fetch with no body-size cap and default redirect
-following, next to an API client that already refuses redirects to protect
-its key. Run the same scan on your repo:
+[verilays PR #207](https://github.com/yinoni/verilays/pull/207), and
+[imap-mcp-server PR #247](https://github.com/nikolausm/imap-mcp-server/pull/247)
+(merged 27 Dec 2026 — unchecked folders were silently dropped from the
+unread count; the fix surfaces them instead of reporting a clean number).
+Current upstream work: [RagLeap PR #2422](https://github.com/ragleap/ragleap-core/pull/2422)
+— audit records for approved actions that run on a cancelled run, so a
+cancelled run can no longer hide an executed action; maintainer review
+addressed 29 Dec 2026, 87/87 CI checks green, awaiting merge. Run the
+same scan on your repo:
 `npx github:masboyalexandria/code-review-lite ./your-repo`
 
 
