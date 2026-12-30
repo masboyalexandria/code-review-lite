@@ -6,7 +6,7 @@ Point it at a directory before you ask a human (or an agent) for a code
 review. It runs a fast, deterministic pattern scan — zero dependencies,
 Node 22+, no API key, no network — and returns a traffic light:
 
-**Proof, updated 30 Dec 2026:** this review method's upstream fixes keep merging — [piskel-mcp-server PR #14](https://github.com/yafeiaa/piskel-mcp-server/pull/14) merged 30 Dec (corrupt project/palette files were silently dropped, now surfaced) and [imap-mcp-server PR #247](https://github.com/nikolausm/imap-mcp-server/pull/247) merged 27 Dec (unchecked folders silently dropped from the unread count, now surfaced). Current: [RagLeap PR #2422](https://github.com/ragleap/ragleap-core/pull/2422) open, maintainer review addressed, 87 CI checks recorded. Earlier: Reporter credit on [GHSA-xjg9-p6cc-v775](https://github.com/sapphire-japan/machine-utility-foundry/security/advisories/GHSA-xjg9-p6cc-v775). ★1 on GitHub. Run it: `npx github:masboyalexandria/code-review-lite ./your-repo` · [free skill on Agensi](https://www.agensi.io/skills/code-review-lite-catch-the-bug-your-pr-missed)
+**Proof, updated 30 Dec 2026:** this review method's upstream fixes keep merging — [piskel-mcp-server PR #14](https://github.com/yafeiaa/piskel-mcp-server/pull/14) merged 30 Dec (corrupt project/palette files were silently dropped, now surfaced) and [imap-mcp-server PR #247](https://github.com/nikolausm/imap-mcp-server/pull/247) merged 27 Dec (unchecked folders silently dropped from the unread count, now surfaced). And [RagLeap PR #2422](https://github.com/ragleap/ragleap-core/pull/2422) merged 30 Dec (audit records for approved actions on a cancelled run; 87/87 CI checks green). Earlier: Reporter credit on [GHSA-xjg9-p6cc-v775](https://github.com/sapphire-japan/machine-utility-foundry/security/advisories/GHSA-xjg9-p6cc-v775). ★1 on GitHub. Run it: `npx github:masboyalexandria/code-review-lite ./your-repo` · [free skill on Agensi](https://www.agensi.io/skills/code-review-lite-catch-the-bug-your-pr-missed)
 
 > **Proof (14 Dec 2026):** credited **Reporter** on published GitHub Security Advisory [GHSA-xjg9-p6cc-v775](https://github.com/sapphire-japan/machine-utility-foundry/security/advisories/GHSA-xjg9-p6cc-v775) (medium) — identical paid x402 calls reaching one process close together could both be signed. **Update (15 Dec 2026):** the foundry-x402 maintainer rated a second finding from this review **P0** — live in the npm 0.4.5 build people were installing, fixed in 0.4.6 — and flagged a second WAL double-payment path, also P0. Run the same scan: `npx github:masboyalexandria/code-review-lite ./your-repo` · [Code Review Lite on Agensi](https://www.agensi.io/r/MASBOY?to=/skills/code-review-lite-catch-the-bug-your-pr-missed)
 
@@ -85,10 +85,10 @@ merged fixes upstream include
 [imap-mcp-server PR #247](https://github.com/nikolausm/imap-mcp-server/pull/247)
 (merged 27 Dec 2026 — unchecked folders were silently dropped from the
 unread count; the fix surfaces them instead of reporting a clean number).
-Current upstream work: [RagLeap PR #2422](https://github.com/ragleap/ragleap-core/pull/2422)
-— audit records for approved actions that run on a cancelled run, so a
-cancelled run can no longer hide an executed action; maintainer review
-addressed 29 Dec 2026, 87/87 CI checks green, awaiting merge. Run the
+Latest: [RagLeap PR #2422](https://github.com/ragleap/ragleap-core/pull/2422)
+(merged 30 Dec 2026 — audit records for approved actions that run on a
+cancelled run, so a cancelled run can no longer hide an executed action;
+maintainer review addressed 29 Dec 2026, 87/87 CI checks green). Run the
 same scan on your repo:
 `npx github:masboyalexandria/code-review-lite ./your-repo`
 
